@@ -15,7 +15,7 @@
 /* Bump this whenever card.css or render-card.ts changes in a way that affects the rendered card.
    AnkiNotes reads it back from the note type's styling to decide when to re-push. */
 .pd-card {
-  --pd-style-version: 17;
+  --pd-style-version: 18;
 
   /* Resolved from PrimeNG Aura's semantic tokens (text.color / text.mutedColor /
      content.borderColor -> surface.700/500/200 light, surface.0/zinc.400/zinc.700 dark), so this
@@ -556,6 +556,21 @@ button.pd-example-lead:hover {
 .pd-rich-text {
   font-size: calc(var(--pd-font-size) * 0.875);
   color: var(--p-text-color);
+}
+
+/* Text-to-speech buttons, after the block's own text. Our <button>s and <audio>, not Anki's
+   [anki:tts] player - so they look like the pronunciation buttons and never autoplay. */
+.pd-tts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem;
+  margin-inline-start: 0.375rem;
+  vertical-align: middle;
+}
+
+.pd-tts-btn audio {
+  display: none;
 }
 
 .pd-rich-text.pd-rich-text-rtl {

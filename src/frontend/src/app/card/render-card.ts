@@ -22,6 +22,7 @@ import {
   type CardLayout,
   type LayoutGroup,
 } from './card-field';
+import { spokenText, ttsClip, voiceOf, type TtsClip } from './tts';
 
 /**
  * Renders a card side as the self-contained HTML stored in Anki's Front/Back fields - and, since
@@ -73,6 +74,24 @@ function audioButton(url: string, accent: 'uk' | 'us', title?: string): string {
   const label = accent === 'uk' ? 'UK' : 'US';
   return `<button type="button" class="pd-audio-btn"${titleAttr} onclick="${playAudio(url)}">${icon('volume-up', accent)}${label}</button>`;
 }
+
+// A custom-text block's play buttons, one per voice switched on. Each carries its own <audio>: Anki
+// only counts a media file as used (and syncs/keeps it) when a tag's src names it, and preload="none"
+// keeps the preview from generating speech nobody plays.
+function speechButtons(html: string, locales: readonly string[], options: RenderOptions): string {
+  const text = locales.length ? spokenText(html) : '';
+  if (!text) return '';
+  const source = options.ttsSource ?? ankiMediaFile;
+  const buttons = locales.map((locale) => {
+    const voice = voiceOf(locale);
+    const src = esc(source(ttsClip(locale, text)));
+    return `<button type="button" class="pd-audio-btn pd-tts-btn" title="${esc(voice.title)}" onclick="${PLAY_OWN_AUDIO}">${icon('volume-up', voice.accent)}${esc(voice.label)}<audio src="${src}" preload="none"></audio></button>`;
+  });
+  return `<span class="pd-tts">${buttons.join('')}</span>`;
+}
+
+const PLAY_OWN_AUDIO =
+  "event.stopPropagation();var a=this.querySelector('audio');a.currentTime=0;a.play();return false;";
 
 function pronunciation(variant: PhoneticVariant | null, accent: 'uk' | 'us'): string {
   if (!variant) return '';
@@ -151,7 +170,17 @@ function exampleLine(
   return `<span class="pd-example${indentClass}">${lead}<span class="pd-example-content"><span class="pd-example-text">${pattern}${text}</span>${noteHtml}</span></span>`;
 }
 
-export interface RenderFieldOptions {
+/** Where a speech clip's audio is loaded from - its Anki media file unless told otherwise. */
+export type TtsSource = (clip: TtsClip) => string;
+
+const ankiMediaFile: TtsSource = (clip) => clip.fileName;
+
+export interface RenderOptions {
+  /** The editor's preview passes the backend URL, since it can't see Anki's media folder. */
+  readonly ttsSource?: TtsSource;
+}
+
+export interface RenderFieldOptions extends RenderOptions {
   /** An example placed together with its collocation/grammar header: don't repeat the phrase. */
   readonly underHeader?: boolean;
   /** Indent such an example beneath its header. Defaults to `underHeader`. */
@@ -162,8 +191,10 @@ export interface RenderFieldOptions {
 export function renderField(field: CardField, options: RenderFieldOptions = {}): string {
   if (field.kind === 'richText') {
     const rtlClass = field.direction === 'rtl' ? ' pd-rich-text-rtl' : '';
+    const speech =
+      field.direction === 'ltr' ? speechButtons(field.html(), field.tts(), options) : '';
     // Intentionally raw, user-authored HTML - inserted as-is, exactly as Anki will show it.
-    return `<div class="pd-rich-text${rtlClass}" dir="${field.direction}">${field.html()}</div>`;
+    return `<div class="pd-rich-text${rtlClass}" dir="${field.direction}">${field.html()}${speech}</div>`;
   }
 
   const { entry } = field;
@@ -295,7 +326,7 @@ function renderInlineItem(field: CardField): string {
   return `<span class="${wrapClass}">${inner}</span>`;
 }
 
-function renderGroup(group: LayoutGroup): string {
+function renderGroup(group: LayoutGroup, options: RenderOptions): string {
   const fields = group.fields.map((placed) => placed.field);
   const inline = fields.filter((field) => !STACKED_KINDS.has(field.kind));
   const stacked = fields.filter((field) => STACKED_KINDS.has(field.kind));
@@ -311,7 +342,7 @@ function renderGroup(group: LayoutGroup): string {
     ? `<div class="pd-group-stacked">${stacked
         .map(
           (field) =>
-            `<div>${renderField(field, { underHeader: isNestedExample(fields, field) })}</div>`,
+            `<div>${renderField(field, { ...options, underHeader: isNestedExample(fields, field) })}</div>`,
         )
         .join('')}</div>`
     : '';
@@ -320,7 +351,8 @@ function renderGroup(group: LayoutGroup): string {
 }
 
 /** One card side, ready for an Anki Front/Back field. An empty side renders as an empty string. */
-export function renderCardSide(layout: CardLayout): string {
+export function renderCardSide(layout: CardLayout, options: RenderOptions = {}): string {
   if (!layout.length) return '';
-  return `<div class="pd-card"><div class="pd-groups">${layout.map(renderGroup).join('')}</div></div>`;
+  const groups = layout.map((group) => renderGroup(group, options)).join('');
+  return `<div class="pd-card"><div class="pd-groups">${groups}</div></div>`;
 }

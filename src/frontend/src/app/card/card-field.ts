@@ -81,6 +81,8 @@ export interface RichTextField {
   readonly kind: 'richText';
   readonly html: WritableSignal<string>;
   readonly direction: TextDirection;
+  /** Locales it's spoken in on the card (see tts.ts) - none by default; LTR blocks only. */
+  readonly tts: WritableSignal<readonly string[]>;
 }
 
 export type CardField = EntryField | RichTextField;

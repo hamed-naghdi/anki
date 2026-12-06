@@ -102,6 +102,25 @@
               as tree navigation and prevents their default, even when they come from in here.
             -->
               <div draggable="false" (keydown)="$event.stopPropagation()">
+                @if (field.direction === 'ltr' && voices().length) {
+                  <!-- Text-to-speech: each voice switched on adds a play button after the text. -->
+                  <div class="mb-1 flex items-center gap-1 text-xs text-(--p-text-muted-color)">
+                    <span>Speak:</span>
+                    @for (voice of voices(); track voice.locale) {
+                      @let on = field.tts().includes(voice.locale);
+                      <button
+                        type="button"
+                        class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 ring-1 transition-colors"
+                        [class]="on ? ttsOn : ttsOff"
+                        [attr.aria-pressed]="on"
+                        [title]="(on ? 'Stop speaking' : 'Speak') + ' this text - ' + voice.title"
+                        (click)="toggleTts(field, voice.locale)"
+                      >
+                        <svg data-p-icon="volume-up" class="size-3"></svg>{{ voice.label }}
+                      </button>
+                    }
+                  </div>
+                }
                 <textarea
                   pTextarea
                   rows="4"

@@ -107,7 +107,7 @@ export function duplicateField(layout: CardLayout, instanceKey: string, id: numb
     }
     const field =
       source.field.kind === 'richText'
-        ? { ...source.field, html: signal(source.field.html()) }
+        ? { ...source.field, html: signal(source.field.html()), tts: signal(source.field.tts()) }
         : source.field;
     const copyKey = `${instanceKey}-copy-${id}`;
     const fields = [...group.fields];
@@ -124,7 +124,11 @@ export function addRichText(layout: CardLayout, id: number, direction: TextDirec
     {
       key: `group-${instanceKey}`,
       fields: [
-        { instanceKey, field: { kind: 'richText', html: signal(''), direction }, isCopy: false },
+        {
+          instanceKey,
+          field: { kind: 'richText', html: signal(''), direction, tts: signal([]) },
+          isCopy: false,
+        },
       ],
     },
   ];
@@ -262,6 +266,7 @@ export function serializeLayout(layout: CardLayout): SerializedGroup[] {
             isCopy,
             html: field.html(),
             direction: field.direction,
+            ...(field.tts().length ? { tts: [...field.tts()] } : {}),
           }
         : {
             t: 'entry' as const,
@@ -292,7 +297,12 @@ export function restoreLayout(
         placed.push({
           instanceKey: saved.instanceKey,
           isCopy: saved.isCopy,
-          field: { kind: 'richText', html: signal(saved.html), direction: saved.direction },
+          field: {
+            kind: 'richText',
+            html: signal(saved.html),
+            direction: saved.direction,
+            tts: signal(saved.tts ?? []),
+          },
         });
         continue;
       }

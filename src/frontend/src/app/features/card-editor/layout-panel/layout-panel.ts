@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { GripVertical } from '@primeicons/angular/grip-vertical';
 import { Plus } from '@primeicons/angular/plus';
 import { Times } from '@primeicons/angular/times';
+import { VolumeUp } from '@primeicons/angular/volume-up';
 import { TreeDragDropService, type TreeNode } from 'primeng/api';
 import { ButtonDirective } from 'primeng/button';
 import { Textarea } from 'primeng/textarea';
@@ -14,13 +15,14 @@ import {
   type LayoutGroup,
   type RichTextField,
 } from '../../../card/card-field';
+import { voicesFor } from '../../../card/tts';
 import { fromTreeNodes, groupLabel, isValidDrop, toTreeNodes } from '../card-layout';
 import { CardEditorStore, type CardSide } from '../card-editor.store';
 
 /** One side's card as a drag-and-drop list of the groups and fields it's arranged in. */
 @Component({
   selector: 'app-layout-panel',
-  imports: [Tree, ButtonDirective, Textarea, GripVertical, Plus, Times],
+  imports: [Tree, ButtonDirective, Textarea, GripVertical, Plus, Times, VolumeUp],
   templateUrl: './layout-panel.html',
   // p-tree's draggableNodes/droppableNodes silently do nothing without a TreeDragDropService in
   // scope - PrimeNG injects it as optional, but drag-and-drop can't work without it.
@@ -65,10 +67,17 @@ export class LayoutPanel {
     return field.kind === 'richText' ? 'Custom text' : sourcePath(field);
   }
 
+  /** The voices this card's language offers - English has US and UK, others their default. */
+  protected readonly voices = computed(() => voicesFor(this.store.query().language));
+
   protected readonly fieldText = fieldText;
   protected readonly grip = 'size-3.5 shrink-0 cursor-grab text-(--p-text-muted-color)';
   protected readonly iconButton =
     'shrink-0 rounded p-1 text-(--p-text-muted-color) hover:bg-black/10 dark:hover:bg-white/20';
+  protected readonly ttsOn =
+    'bg-(--p-primary-color) text-(--p-primary-contrast-color) ring-transparent';
+  protected readonly ttsOff =
+    'ring-black/15 hover:bg-black/5 dark:ring-white/20 dark:hover:bg-white/10';
 
   // With [validateDrop], p-tree only rearranges its nodes once `accept()` is called - so vet the
   // drop against the layout's rules first, let p-tree apply it (it alone knows whether a "between"
@@ -94,6 +103,17 @@ export class LayoutPanel {
         return next;
       });
     }
+  }
+
+  protected toggleTts(field: RichTextField, locale: string): void {
+    // Kept in the language's voice order (US before UK), whatever order they were clicked in.
+    field.tts.update((locales) => {
+      const next = locales.includes(locale)
+        ? locales.filter((l) => l !== locale)
+        : [...locales, locale];
+      const order = this.voices().map((voice) => voice.locale);
+      return next.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    });
   }
 
   protected editRichText(field: RichTextField, event: Event): void {

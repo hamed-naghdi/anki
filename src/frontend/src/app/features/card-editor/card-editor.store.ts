@@ -14,7 +14,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { CardLayout, EntryField, TextDirection } from '../../card/card-field';
 import { CARD_STATE_VERSION, encodeState, type CardState } from '../../card/card-state';
 import { renderCardSide } from '../../card/render-card';
+import { ttsClips } from '../../card/tts';
 import { AnkiDecks } from '../../core/anki/anki-decks';
+import { AnkiMedia } from '../../core/anki/anki-media';
 import { AnkiNotes, type LoadedCard } from '../../core/anki/anki-notes';
 import { readStorage, writeStorage } from '../../core/browser/storage';
 import { valueOf } from '../../core/resource';
@@ -108,6 +110,7 @@ export class SideState {
 @Injectable()
 export class CardEditorStore {
   private readonly notes = inject(AnkiNotes);
+  private readonly media = inject(AnkiMedia);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   readonly decks = inject(AnkiDecks);
@@ -376,6 +379,11 @@ export class CardEditorStore {
     try {
       const saved = valueOf(this.savedCard);
       const updated = this.noteId !== null && !!saved;
+      // The card's play buttons name these files, so they have to be in Anki before it is.
+      await this.media.storeSpeech([
+        ...ttsClips(this.sides.front.layout()),
+        ...ttsClips(this.sides.back.layout()),
+      ]);
       let noteId: number;
       if (this.noteId !== null && saved) {
         await this.notes.update(this.noteId, saved.cardIds, content);

@@ -34,9 +34,17 @@ function requestBody({ action, params }: AnkiAction) {
 
 function unwrap<T>(response: AnkiConnectResponse<T>): T {
   if (response.error) {
-    throw new Error(response.error);
+    throw new Error(friendlyError(response.error));
   }
   return response.result as T;
+}
+
+// AnkiConnect won't write a note that's open in one of Anki's editors - its wording doesn't say
+// which window that is, or what to do about it.
+function friendlyError(error: string): string {
+  return /close the affected editor/i.test(error)
+    ? 'The note is open in Anki — close the Browse window (or Edit/Add window) showing it, or select another card there, then try again.'
+    : error;
 }
 
 /** Imperative calls - creating note types, adding/updating notes, opening Anki's browser. */

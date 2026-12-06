@@ -8,6 +8,7 @@ using Dictionary.Api.Providers.Longman;
 using Dictionary.Api.Providers.Longman.Models;
 using Dictionary.Api.Providers.Oxford;
 using Dictionary.Api.Providers.Oxford.Models;
+using Dictionary.Api.Speech;
 using Scalar.AspNetCore;
 
 const string FrontendCorsPolicy = "FrontendDev";
@@ -77,6 +78,10 @@ builder.Services.AddScoped<IDictionaryProvider<OxfordDictionaryEntry>>(sp => sp.
 builder.Services.AddScoped<IDictionarySource, LongmanDictionarySource>();
 builder.Services.AddScoped<IDictionarySource, OxfordDictionarySource>();
 
+// Text-to-speech for custom text on cards. The key comes from user-secrets, never appsettings.
+builder.Services.Configure<AzureSpeechOptions>(builder.Configuration.GetSection(AzureSpeechOptions.SectionName));
+builder.Services.AddHttpClient<AzureTextToSpeech>(client => client.Timeout = TimeSpan.FromSeconds(30));
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -119,6 +124,21 @@ app.MapGet("/api/dictionaries/lookup/{word}", async (
         return Results.Ok(new DictionarySearchResult { Word = word, Results = results.ToList() });
     })
     .WithName("LookupWordAcrossDictionaries");
+
+// A GET (not a POST) so the card preview can point an <audio src> straight at it.
+app.MapGet("/api/tts", async (string locale, string text, AzureTextToSpeech tts, CancellationToken cancellationToken) =>
+    {
+        try
+        {
+            var audio = await tts.SynthesizeAsync(locale, text, cancellationToken);
+            return Results.File(audio, "audio/mpeg");
+        }
+        catch (TextToSpeechException ex)
+        {
+            return Results.Problem(ex.Message, statusCode: ex.StatusCode);
+        }
+    })
+    .WithName("SpeakText");
 
 app.Run();
 

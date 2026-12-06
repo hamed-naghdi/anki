@@ -4,6 +4,7 @@ import { Mobile } from '@primeicons/angular/mobile';
 import { ButtonDirective } from 'primeng/button';
 import { CardHtml } from '../../../card/card-html';
 import { renderCardSide } from '../../../card/render-card';
+import { ttsUrl } from '../../../card/tts';
 import { CardEditorStore, type CardSide, type PreviewDevice } from '../card-editor.store';
 
 /** One side's card as a live preview - the exact HTML Anki will store - on a desktop or a phone. */
@@ -24,7 +25,8 @@ export class PreviewPanel {
   protected readonly store = inject(CardEditorStore);
 
   protected readonly preview = computed(() =>
-    renderCardSide(this.store.sides[this.side()].layout()),
+    // Speech plays from the backend here: the files only reach Anki's media folder on save.
+    renderCardSide(this.store.sides[this.side()].layout(), { ttsSource: ttsUrl }),
   );
 
   protected readonly devices: { value: PreviewDevice; label: string }[] = [

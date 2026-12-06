@@ -26,6 +26,8 @@ export interface SerializedRichField {
   isCopy: boolean;
   html: string;
   direction: 'rtl' | 'ltr';
+  /** Text-to-speech locales - absent on cards saved before TTS existed, and when off. */
+  tts?: string[];
 }
 
 export type SerializedField = SerializedEntryField | SerializedRichField;
