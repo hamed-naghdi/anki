@@ -180,6 +180,23 @@ export class CardEditorStore {
     this.activeSide.set('front');
   }
 
+  /**
+   * Throws away the current card and starts over, as a page reload would - search, results, both
+   * sides' layouts, flag. A saved card otherwise stays on screen on purpose, as the start of its
+   * reverse card. The deck and preview device are remembered across reloads too, so they stay.
+   */
+  startOver(): void {
+    this.query.set({
+      language: DEFAULT_LANGUAGE,
+      word: '',
+      sources: sourceKeys(DEFAULT_LANGUAGE),
+    });
+    this.submitted.set(null);
+    this.blank.set(false);
+    this.flag.set(0);
+    this.activeSide.set('front');
+  }
+
   clearSearch(): void {
     this.query.update((query) => ({ ...query, word: '' }));
     this.submitted.set(null);

@@ -91,23 +91,38 @@
     <svg data-p-icon="arrows-h" class="size-4"></svg>Swap Front/Back
   </button>
 
-  <button
-    pButton
-    type="button"
-    class="ml-auto"
-    [disabled]="!store.canSave() || store.saving()"
-    [title]="
-      !store.canSave()
-        ? 'Pick a deck and put at least one thing on both Front and Back'
-        : store.isEditing
-          ? 'Save changes to this card'
-          : 'Add this card to the selected deck'
-    "
-    (click)="store.save()"
-  >
-    <svg data-p-icon="plus" class="size-4"></svg
-    >{{ store.isEditing ? 'Save changes' : 'Add to Anki' }}
-  </button>
+  <!-- Pushed to the far end together: start over, or send this card. -->
+  <div class="ml-auto flex items-center gap-3">
+    @if (!store.isEditing) {
+      <button
+        pButton
+        type="button"
+        severity="info"
+        [disabled]="store.saving()"
+        title="Clear everything and start a completely new card - like reloading the page"
+        (click)="startOver()"
+      >
+        <svg data-p-icon="file-plus" class="size-4"></svg>New card
+      </button>
+    }
+
+    <button
+      pButton
+      type="button"
+      [disabled]="!store.canSave() || store.saving()"
+      [title]="
+        !store.canSave()
+          ? 'Pick a deck and put at least one thing on both Front and Back'
+          : store.isEditing
+            ? 'Save changes to this card'
+            : 'Add this card to the selected deck'
+      "
+      (click)="store.save()"
+    >
+      <svg data-p-icon="plus" class="size-4"></svg
+      >{{ store.isEditing ? 'Save changes' : 'Add to Anki' }}
+    </button>
+  </div>
 </div>
 
 <ng-template #flagOption let-option>

@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, afterNextRender, inject, viewChild } from '@angular/core';
 import { FormField, FormRoot, disabled, form } from '@angular/forms/signals';
 import { ArrowsH } from '@primeicons/angular/arrows-h';
+import { FilePlus } from '@primeicons/angular/file-plus';
 import { Flag } from '@primeicons/angular/flag';
 import { FlagFill } from '@primeicons/angular/flag-fill';
 import { Plus } from '@primeicons/angular/plus';
@@ -32,6 +33,7 @@ import { DeckPicker } from './deck-picker';
     ButtonDirective,
     DeckPicker,
     ArrowsH,
+    FilePlus,
     Flag,
     FlagFill,
     Plus,
@@ -63,7 +65,17 @@ export class EditorToolbar {
   constructor() {
     // A new card always starts with a search, so the box is ready to type into.
     if (!this.store.isEditing) {
-      afterNextRender(() => this.searchInput()?.nativeElement.focus());
+      afterNextRender(() => this.focusSearch());
     }
+  }
+
+  /** Starts a fresh card, with the search box ready for its word. */
+  protected startOver(): void {
+    this.store.startOver();
+    this.focusSearch();
+  }
+
+  private focusSearch(): void {
+    this.searchInput()?.nativeElement.focus();
   }
 }
