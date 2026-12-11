@@ -13,12 +13,12 @@ import { firstValueFrom } from 'rxjs';
  * Both cases surface as an Error.
  */
 const ANKI_CONNECT_URL = 'http://127.0.0.1:8765';
-const ANKI_CONNECT_VERSION = 6;
+export const ANKI_CONNECT_VERSION = 6;
 
 const UNREACHABLE_MESSAGE =
   'Could not reach AnkiConnect. Make sure Anki is running and this app’s origin is allowed in the AnkiConnect add-on config.';
 
-interface AnkiConnectResponse<T> {
+export interface AnkiConnectResponse<T> {
   result: T | null;
   error: string | null;
 }

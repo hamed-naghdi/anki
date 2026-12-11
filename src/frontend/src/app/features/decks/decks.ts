@@ -4,7 +4,12 @@ import { Plus } from '@primeicons/angular/plus';
 import { ButtonDirective } from 'primeng/button';
 import { TreeTable, TreeTableToggler } from 'primeng/treetable';
 import { AnkiDecks } from '../../core/anki/anki-decks';
-import { ankiErrorMessage, ankiResource } from '../../core/anki/anki-connect';
+import {
+  ANKI_CONNECT_VERSION,
+  type AnkiConnectResponse,
+  ankiErrorMessage,
+  ankiResource,
+} from '../../core/anki/anki-connect';
 import { valueOf } from '../../core/resource';
 
 interface DeckStats {
@@ -22,29 +27,37 @@ interface DeckStats {
 export class Decks {
   protected readonly decks = inject(AnkiDecks);
 
-  // Stats come back keyed by deck id, so deckNamesAndIds maps them back to deck names.
-  private readonly ids = ankiResource<Record<string, number>>(() => ({
-    action: 'deckNamesAndIds',
-  }));
-  private readonly stats = ankiResource<Record<string, DeckStats>>(() => {
+  // One getDeckStats per deck, batched through `multi`: AnkiConnect fails the whole call if any
+  // deck has no node in Anki's due tree (e.g. an empty "Default" deck, which Anki hides), so each
+  // deck has to succeed or fail on its own. Results come back in request order.
+  private readonly stats = ankiResource<AnkiConnectResponse<Record<string, DeckStats>>[]>(() => {
     const decks = this.decks.decks();
-    return decks.length ? { action: 'getDeckStats', params: { decks } } : undefined;
+    return decks.length
+      ? {
+          action: 'multi',
+          params: {
+            actions: decks.map((deck) => ({
+              action: 'getDeckStats',
+              version: ANKI_CONNECT_VERSION,
+              params: { decks: [deck] },
+            })),
+          },
+        }
+      : undefined;
   });
 
-  protected readonly isLoading = computed(
-    () => this.decks.isLoading() || this.ids.isLoading() || this.stats.isLoading(),
-  );
+  protected readonly isLoading = computed(() => this.decks.isLoading() || this.stats.isLoading());
 
   protected readonly error = computed(
-    () => this.decks.error() ?? ankiErrorMessage(this.ids.error() ?? this.stats.error()),
+    () => this.decks.error() ?? ankiErrorMessage(this.stats.error()),
   );
 
   private readonly statsByDeck = computed(() => {
-    const stats = valueOf(this.stats) ?? {};
+    const decks = this.decks.decks();
     return new Map(
-      Object.entries(valueOf(this.ids) ?? {}).flatMap(([deck, id]) => {
-        const entry = stats[String(id)];
-        return entry ? [[deck, entry] as const] : [];
+      (valueOf(this.stats) ?? []).flatMap((response, i) => {
+        const entry = response.result && Object.values(response.result)[0];
+        return entry ? [[decks[i], entry] as const] : [];
       }),
     );
   });
