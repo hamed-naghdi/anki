@@ -1,6 +1,7 @@
 import { makeSearch } from '../../testing/dictionary-fixtures';
 import { buildResultTrees, collectFields } from '../features/card-editor/results-tree';
-import type { CardLayout, PlacedField } from './card-field';
+import { signal } from '@angular/core';
+import type { CardLayout, ImageField, ImageWidth, PlacedField } from './card-field';
 import { renderCardSide, renderField } from './render-card';
 
 const fields = collectFields(buildResultTrees(makeSearch).values());
@@ -101,5 +102,42 @@ describe('renderCardSide', () => {
     expect(renderField(tricky)).toBe(
       '<span class="pd-text">&lt;b&gt;&quot;x&quot;&lt;/b&gt;</span>',
     );
+  });
+
+  describe('a user-added picture', () => {
+    const image = (width: ImageWidth, alt = ''): ImageField => ({
+      kind: 'image',
+      fileName: 'pd-img-0123.webp',
+      width: signal(width),
+      alt: signal(alt),
+    });
+
+    it('names its Anki media file, at the chosen width', () => {
+      expect(renderField(image({ mode: 'original' }, 'a "cat"'))).toBe(
+        '<div class="pd-image"><img src="pd-img-0123.webp" alt="a &quot;cat&quot;" /></div>',
+      );
+      expect(renderField(image({ mode: 'full' }))).toContain('style="width:100%"');
+      expect(renderField(image({ mode: 'percent', percent: 35 }))).toContain('style="width:35%"');
+      expect(renderField(image({ mode: 'percent', percent: 900 }))).toContain('style="width:100%"');
+    });
+
+    it('loads from wherever the preview says', () => {
+      const html = renderField(image({ mode: 'full' }), {
+        imageSource: (name) => `blob:http://localhost/${name}`,
+      });
+      expect(html).toContain('src="blob:http://localhost/pd-img-0123.webp"');
+    });
+
+    it('takes a line of its own in its group', () => {
+      const layout: CardLayout = [
+        {
+          key: 'g',
+          fields: [{ instanceKey: 'image-0', field: image({ mode: 'full' }), isCopy: false }],
+        },
+      ];
+      expect(renderCardSide(layout)).toContain(
+        '<div class="pd-group-stacked"><div><div class="pd-image">',
+      );
+    });
   });
 });

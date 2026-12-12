@@ -85,11 +85,40 @@ export interface RichTextField {
   readonly tts: WritableSignal<readonly string[]>;
 }
 
-export type CardField = EntryField | RichTextField;
+/**
+ * How wide an image shows on the card: the card's full width, its own pixel width (never wider
+ * than the card), or a percentage of the card's width.
+ */
+export type ImageWidth =
+  | { readonly mode: 'full' }
+  | { readonly mode: 'original' }
+  | { readonly mode: 'percent'; readonly percent: number };
+
+/**
+ * A picture the user added from their device. Only its Anki media file name is part of the card;
+ * the bytes live in the editor's ImageLibrary until the card is saved (see card-image.ts).
+ */
+export interface ImageField {
+  readonly kind: 'image';
+  /** Its file in Anki's media folder, named by its content: "pd-img-<hash>.<ext>". */
+  readonly fileName: string;
+  readonly width: WritableSignal<ImageWidth>;
+  readonly alt: WritableSignal<string>;
+}
+
+/** A block the user adds themselves - not tied to the dictionary results. */
+export type CustomField = RichTextField | ImageField;
+
+export type CardField = EntryField | CustomField;
+
+/** Whether a field comes from the dictionary results (rather than being user-added). */
+export function isEntryField(field: CardField): field is EntryField {
+  return field.kind !== 'richText' && field.kind !== 'image';
+}
 
 /**
  * One field placed on a card side. `instanceKey` is this placement's identity: an entry field's
- * results-tree key for an original, that key plus "-copy-N" for a duplicate, or "richtext-N".
+ * results-tree key for an original, that key plus "-copy-N" for a duplicate, "richtext-N" or "image-N".
  */
 export interface PlacedField {
   readonly instanceKey: string;
@@ -116,6 +145,7 @@ export const STACKED_KINDS: ReadonlySet<CardField['kind']> = new Set<CardField['
   'collocation',
   'collocationExample',
   'richText',
+  'image',
   'senseImage',
 ]);
 
@@ -235,7 +265,7 @@ export function isFrequencyDots(code: string): boolean {
 /** 1-based sense number for a group holding sense-scoped fields, so a card numbers its senses. */
 export function senseNumber(group: LayoutGroup): number | null {
   for (const { field } of group.fields) {
-    if (field.kind !== 'richText' && field.senseIndex !== undefined) {
+    if (isEntryField(field) && field.senseIndex !== undefined) {
       return field.senseIndex + 1;
     }
   }
@@ -252,6 +282,9 @@ export function fieldText(field: CardField): string {
       .replace(/<[^>]*>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+  if (field.kind === 'image') {
+    return field.alt();
   }
 
   const { entry } = field;

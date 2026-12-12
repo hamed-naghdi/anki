@@ -2,15 +2,18 @@ import { signal } from '@angular/core';
 import type { TreeNode } from 'primeng/api';
 import {
   entryTitle,
+  isEntryField,
   senseOf,
   sourcePath,
+  type CardField,
   type CardLayout,
   type EntryField,
   type LayoutGroup,
   type PlacedField,
   type TextDirection,
 } from '../../card/card-field';
-import type { CardState, SerializedGroup } from '../../card/card-state';
+import { DEFAULT_IMAGE_WIDTH } from '../../card/card-image';
+import type { CardState, SerializedField, SerializedGroup } from '../../card/card-state';
 import { buildResultTrees, collectFields, senseLabel } from './results-tree';
 
 /**
@@ -27,7 +30,7 @@ export function placedOriginalKeys(layout: CardLayout): Set<string> {
   const keys = new Set<string>();
   for (const group of layout) {
     for (const placed of group.fields) {
-      if (!placed.isCopy && placed.field.kind !== 'richText') {
+      if (!placed.isCopy && isEntryField(placed.field)) {
         keys.add(placed.instanceKey);
       }
     }
@@ -37,7 +40,7 @@ export function placedOriginalKeys(layout: CardLayout): Set<string> {
 
 /**
  * Brings a layout in line with a new set of checked results-tree leaves. A placed original that is
- * no longer checked is removed; copies and rich-text blocks aren't tied to a checkbox and stay put.
+ * no longer checked is removed; copies, rich-text blocks and pictures aren't tied to a checkbox and stay put.
  * A newly checked field is appended to its default group: its sense's group for sense-scoped
  * fields, its source's shared inflections group for inflection forms (so homographs from one
  * dictionary share it, but different dictionaries never do), its entry's collocations group for
@@ -96,7 +99,8 @@ export function removeGroup(layout: CardLayout, groupKey: string): CardLayout {
 /**
  * Inserts an independent copy right after a field, in the same group - the user drags it wherever
  * they want next. Headwords can't be copied (a group may only hold one). A rich-text copy gets its
- * own `html` signal, so editing one never edits the other.
+ * own `html` signal, and a picture's copy its own width and alt text, so editing one never edits
+ * the other (both copies still show the same picture file).
  */
 export function duplicateField(layout: CardLayout, instanceKey: string, id: number): CardLayout {
   return layout.map((group) => {
@@ -105,10 +109,7 @@ export function duplicateField(layout: CardLayout, instanceKey: string, id: numb
     if (!source || source.field.kind === 'headword') {
       return group;
     }
-    const field =
-      source.field.kind === 'richText'
-        ? { ...source.field, html: signal(source.field.html()), tts: signal(source.field.tts()) }
-        : source.field;
+    const field = copyField(source.field);
     const copyKey = `${instanceKey}-copy-${id}`;
     const fields = [...group.fields];
     fields.splice(index + 1, 0, { instanceKey: copyKey, field, isCopy: true });
@@ -134,13 +135,31 @@ export function addRichText(layout: CardLayout, id: number, direction: TextDirec
   ];
 }
 
-/** An id for a new copy or rich-text block that doesn't collide with any in these layouts. */
+/** A new picture in a group of its own at the end, shown at its own width. */
+export function addImage(layout: CardLayout, id: number, fileName: string, alt = ''): CardLayout {
+  const instanceKey = `image-${id}`;
+  return [
+    ...layout,
+    {
+      key: `group-${instanceKey}`,
+      fields: [
+        {
+          instanceKey,
+          field: { kind: 'image', fileName, width: signal(DEFAULT_IMAGE_WIDTH), alt: signal(alt) },
+          isCopy: false,
+        },
+      ],
+    },
+  ];
+}
+
+/** An id for a new copy, rich-text block or picture that doesn't collide with any in these layouts. */
 export function nextId(layouts: readonly CardLayout[]): number {
   let max = -1;
   for (const layout of layouts) {
     for (const group of layout) {
       for (const { instanceKey } of group.fields) {
-        for (const match of instanceKey.matchAll(/(?:copy|richtext)-(\d+)/g)) {
+        for (const match of instanceKey.matchAll(/(?:copy|richtext|image)-(\d+)/g)) {
           max = Math.max(max, Number(match[1]));
         }
       }
@@ -200,7 +219,7 @@ export function groupLabel(group: LayoutGroup, index: number): string {
   }
 
   for (const field of fields) {
-    if (field.kind !== 'richText' && field.senseIndex !== undefined) {
+    if (isEntryField(field) && field.senseIndex !== undefined) {
       const sense = senseOf(field);
       return sourcePath(field, sense ? senseLabel(sense, field.senseIndex) : 'Sense');
     }
@@ -209,11 +228,12 @@ export function groupLabel(group: LayoutGroup, index: number): string {
   const collocation = fields.find(
     (field) => field.kind === 'collocation' || field.kind === 'collocationExample',
   );
-  if (collocation && collocation.kind !== 'richText') {
+  if (collocation && isEntryField(collocation)) {
     return sourcePath(collocation, 'Collocations');
   }
 
-  return fields.some((field) => field.kind === 'richText') ? 'Custom text' : `Group ${index + 1}`;
+  if (fields.some((field) => field.kind === 'richText')) return 'Custom text';
+  return fields.some((field) => field.kind === 'image') ? 'Picture' : `Group ${index + 1}`;
 }
 
 // --- p-tree view ---------------------------------------------------------------------------------
@@ -258,24 +278,36 @@ export function fromTreeNodes(nodes: readonly LayoutNode[]): CardLayout {
 export function serializeLayout(layout: CardLayout): SerializedGroup[] {
   return layout.map((group) => ({
     key: group.key,
-    fields: group.fields.map(({ instanceKey, isCopy, field }) =>
-      field.kind === 'richText'
-        ? {
-            t: 'rich' as const,
+    fields: group.fields.map(({ instanceKey, isCopy, field }): SerializedField => {
+      switch (field.kind) {
+        case 'richText':
+          return {
+            t: 'rich',
             instanceKey,
             isCopy,
             html: field.html(),
             direction: field.direction,
             ...(field.tts().length ? { tts: [...field.tts()] } : {}),
-          }
-        : {
-            t: 'entry' as const,
+          };
+        case 'image':
+          return {
+            t: 'image',
+            instanceKey,
+            isCopy,
+            fileName: field.fileName,
+            width: field.width(),
+            ...(field.alt() ? { alt: field.alt() } : {}),
+          };
+        default:
+          return {
+            t: 'entry',
             instanceKey,
             isCopy,
             // An original's instanceKey IS its results-tree key; a copy appends "-copy-N".
             key: instanceKey.replace(/(-copy-\d+)+$/, ''),
-          },
-    ),
+          };
+      }
+    }),
   }));
 }
 
@@ -302,6 +334,19 @@ export function restoreLayout(
             html: signal(saved.html),
             direction: saved.direction,
             tts: signal(saved.tts ?? []),
+          },
+        });
+        continue;
+      }
+      if (saved.t === 'image') {
+        placed.push({
+          instanceKey: saved.instanceKey,
+          isCopy: saved.isCopy,
+          field: {
+            kind: 'image',
+            fileName: saved.fileName,
+            width: signal(saved.width ?? DEFAULT_IMAGE_WIDTH),
+            alt: signal(saved.alt ?? ''),
           },
         });
         continue;
@@ -337,6 +382,18 @@ export function restoreCard(state: CardState): RestoredCard {
 }
 
 // --- helpers -------------------------------------------------------------------------------------
+
+/** A field for a copy: a user-added block gets signals of its own, an entry field is shared. */
+function copyField(field: CardField): CardField {
+  switch (field.kind) {
+    case 'richText':
+      return { ...field, html: signal(field.html()), tts: signal(field.tts()) };
+    case 'image':
+      return { ...field, width: signal(field.width()), alt: signal(field.alt()) };
+    default:
+      return field;
+  }
+}
 
 function withFields(group: LayoutGroup, fields: readonly PlacedField[]): LayoutGroup {
   return fields.length === group.fields.length &&

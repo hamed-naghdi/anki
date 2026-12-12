@@ -1,4 +1,5 @@
 import type { DictionarySearchResult } from '../core/dictionary/dictionary.models';
+import type { ImageWidth } from './card-field';
 
 /**
  * The editor state stashed in each note's hidden `State` field so a card can be reopened in
@@ -30,7 +31,18 @@ export interface SerializedRichField {
   tts?: string[];
 }
 
-export type SerializedField = SerializedEntryField | SerializedRichField;
+/** A user-added picture - only its Anki media file name; the bytes are in Anki's media folder. */
+export interface SerializedImageField {
+  t: 'image';
+  instanceKey: string;
+  isCopy: boolean;
+  fileName: string;
+  width: ImageWidth;
+  /** Absent when empty. */
+  alt?: string;
+}
+
+export type SerializedField = SerializedEntryField | SerializedRichField | SerializedImageField;
 
 export interface SerializedGroup {
   key: string;

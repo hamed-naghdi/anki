@@ -9,6 +9,7 @@ import { Checkbox } from 'primeng/checkbox';
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
 import { FROM_CARD_LIST } from '../cards/card-filters';
 import { CARD_SIDES, CardEditorStore, type CardSide } from './card-editor.store';
+import { ImageLibrary } from './image-library';
 import { EditorToolbar } from './editor-toolbar/editor-toolbar';
 import { LayoutPanel } from './layout-panel/layout-panel';
 import { PreviewPanel } from './preview-panel/preview-panel';
@@ -37,7 +38,7 @@ import { ResultsPanel } from './results-panel/results-panel';
     LayoutPanel,
     PreviewPanel,
   ],
-  providers: [CardEditorStore],
+  providers: [CardEditorStore, ImageLibrary],
   templateUrl: './card-editor.html',
 })
 export class CardEditor {

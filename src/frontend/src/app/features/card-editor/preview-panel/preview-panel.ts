@@ -25,8 +25,12 @@ export class PreviewPanel {
   protected readonly store = inject(CardEditorStore);
 
   protected readonly preview = computed(() =>
-    // Speech plays from the backend here: the files only reach Anki's media folder on save.
-    renderCardSide(this.store.sides[this.side()].layout(), { ttsSource: ttsUrl }),
+    // Speech plays from the backend here, and pictures from the editor's own copies: the files
+    // only reach Anki's media folder on save.
+    renderCardSide(this.store.sides[this.side()].layout(), {
+      ttsSource: ttsUrl,
+      imageSource: (fileName) => this.store.images.url(fileName),
+    }),
   );
 
   protected readonly devices: { value: PreviewDevice; label: string }[] = [

@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { CardLayout, EntryField, TextDirection } from '../../card/card-field';
+import { imageFileNames } from '../../card/card-image';
 import { CARD_STATE_VERSION, encodeState, type CardState } from '../../card/card-state';
 import { renderCardSide } from '../../card/render-card';
 import { ttsClips } from '../../card/tts';
@@ -29,6 +30,7 @@ import {
   sourcesForLanguage,
 } from '../../core/dictionary/dictionary-sources';
 import * as layouts from './card-layout';
+import { ImageLibrary } from './image-library';
 import {
   buildResultTrees,
   checkedFieldKeys,
@@ -114,6 +116,7 @@ export class CardEditorStore {
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   readonly decks = inject(AnkiDecks);
+  readonly images = inject(ImageLibrary);
 
   readonly noteId: number | null = parseNoteId(
     inject(ActivatedRoute).snapshot.paramMap.get('noteId'),
@@ -320,6 +323,35 @@ export class CardEditorStore {
     }
   }
 
+  /**
+   * Adds pictures from the device, each in a group of its own at the end, in the order given. One
+   * that can't be read is reported and skipped; the rest are still added.
+   */
+  async addImages(side: CardSide, files: readonly Blob[]): Promise<void> {
+    for (const file of files) {
+      let fileName: string;
+      try {
+        fileName = await this.images.add(file);
+      } catch (error) {
+        const name = file instanceof File && file.name ? `“${file.name}”` : 'the picture';
+        this.toasts.error(`Couldn’t add ${name}`, errorMessage(error));
+        continue;
+      }
+      const id = this.nextId();
+      this.updateLayout(side, (layout) => layouts.addImage(layout, id, fileName));
+      // Open the new picture's group, so its size can be set straight away.
+      const added = this.sides[side].layout().at(-1)?.key;
+      if (added) {
+        this.sides[side].expandedGroups.update((keys) => new Set(keys).add(added));
+      }
+    }
+  }
+
+  // A re-edited card's pictures are only in Anki's media folder - fetch them for the preview.
+  private readonly loadImages = effect(() => {
+    this.images.load(CARD_SIDES.flatMap((side) => imageFileNames(this.sides[side].layout())));
+  });
+
   /** Exchanges everything placed on Front and Back - for when a side was built on the wrong tab. */
   swapSides(): void {
     const { front, back } = this.sides;
@@ -379,7 +411,11 @@ export class CardEditorStore {
     try {
       const saved = valueOf(this.savedCard);
       const updated = this.noteId !== null && !!saved;
-      // The card's play buttons name these files, so they have to be in Anki before it is.
+      // The card names these files, so they have to be in Anki before it is.
+      await this.media.storeImages(
+        CARD_SIDES.flatMap((side) => imageFileNames(this.sides[side].layout())),
+        (fileName) => this.images.blob(fileName),
+      );
       await this.media.storeSpeech([
         ...ttsClips(this.sides.front.layout()),
         ...ttsClips(this.sides.back.layout()),

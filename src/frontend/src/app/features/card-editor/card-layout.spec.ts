@@ -1,6 +1,7 @@
 import { makeSearch } from '../../../testing/dictionary-fixtures';
 import type { CardLayout } from '../../card/card-field';
 import {
+  addImage,
   addRichText,
   duplicateField,
   fromTreeNodes,
@@ -123,6 +124,63 @@ describe('card layout', () => {
     const layout = duplicateField(addRichText(base, 5, 'ltr'), 'Longman-0-partOfSpeech', 9);
     expect(nextId([layout, []])).toBe(10);
     expect(nextId([[]])).toBe(0);
+  });
+
+  describe('pictures', () => {
+    const withImage = addImage(base, 7, 'pd-img-abc.png');
+    const picture = (layout: CardLayout, key: string) => {
+      const field = layout.flatMap((g) => g.fields).find((p) => p.instanceKey === key)!.field;
+      if (field.kind !== 'image') throw new Error('not a picture');
+      return field;
+    };
+
+    it('adds a picture in a group of its own, at its original width', () => {
+      expect(keys(withImage).at(-1)).toEqual(['group-image-7', ['image-7']]);
+      expect(picture(withImage, 'image-7').width()).toEqual({ mode: 'original' });
+      expect(groupLabel(withImage.at(-1)!, 3)).toBe('Picture');
+    });
+
+    it('is never treated as a checked results-tree field', () => {
+      expect(placedOriginalKeys(withImage)).toEqual(placedOriginalKeys(base));
+      expect(keys(reconcile(withImage, new Set(head), fields)).at(-1)).toEqual([
+        'group-image-7',
+        ['image-7'],
+      ]);
+    });
+
+    it('gives a copy its own width and alt text, but the same file', () => {
+      const copied = duplicateField(withImage, 'image-7', 8);
+      const [original, copy] = [picture(copied, 'image-7'), picture(copied, 'image-7-copy-8')];
+      copy.width.set({ mode: 'percent', percent: 40 });
+      copy.alt.set('a cat');
+      expect(original.width()).toEqual({ mode: 'original' });
+      expect(original.alt()).toBe('');
+      expect(copy.fileName).toBe(original.fileName);
+    });
+
+    it('round-trips through serialization', () => {
+      picture(withImage, 'image-7').width.set({ mode: 'percent', percent: 60 });
+      const serialized = serializeLayout(withImage);
+      expect(serialized.at(-1)).toEqual({
+        key: 'group-image-7',
+        fields: [
+          {
+            t: 'image',
+            instanceKey: 'image-7',
+            isCopy: false,
+            fileName: 'pd-img-abc.png',
+            width: { mode: 'percent', percent: 60 },
+          },
+        ],
+      });
+      const restored = restoreLayout(serialized, fields).layout;
+      expect(keys(restored)).toEqual(keys(withImage));
+      expect(picture(restored, 'image-7').width()).toEqual({ mode: 'percent', percent: 60 });
+    });
+
+    it('counts picture ids when picking the next id', () => {
+      expect(nextId([withImage])).toBe(8);
+    });
   });
 
   it('removes a field and any group it leaves empty', () => {

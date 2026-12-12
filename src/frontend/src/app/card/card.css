@@ -15,7 +15,7 @@
 /* Bump this whenever card.css or render-card.ts changes in a way that affects the rendered card.
    AnkiNotes reads it back from the note type's styling to decide when to re-push. */
 .pd-card {
-  --pd-style-version: 18;
+  --pd-style-version: 19;
 
   /* Resolved from PrimeNG Aura's semantic tokens (text.color / text.mutedColor /
      content.borderColor -> surface.700/500/200 light, surface.0/zinc.400/zinc.700 dark), so this
@@ -445,6 +445,17 @@
   border-radius: 0.25rem;
   border: 1px solid var(--p-content-border-color);
   object-fit: contain;
+}
+
+/* --- user-added picture --- */
+
+/* Its width comes inline from the editor (full / percent); "original" has none, so the picture
+   shows at its own size - and max-width keeps any of them from overflowing the card. */
+.pd-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.25rem;
 }
 
 /* --- example --- */

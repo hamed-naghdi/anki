@@ -22,6 +22,7 @@ import {
   type CardLayout,
   type LayoutGroup,
 } from './card-field';
+import { imageStyle } from './card-image';
 import { spokenText, ttsClip, voiceOf, type TtsClip } from './tts';
 
 /**
@@ -175,9 +176,14 @@ export type TtsSource = (clip: TtsClip) => string;
 
 const ankiMediaFile: TtsSource = (clip) => clip.fileName;
 
+/** Where a user-added picture is loaded from - its Anki media file unless told otherwise. */
+export type ImageSource = (fileName: string) => string;
+
 export interface RenderOptions {
   /** The editor's preview passes the backend URL, since it can't see Anki's media folder. */
   readonly ttsSource?: TtsSource;
+  /** The editor's preview passes the picture's in-memory copy, for the same reason. */
+  readonly imageSource?: ImageSource;
 }
 
 export interface RenderFieldOptions extends RenderOptions {
@@ -195,6 +201,13 @@ export function renderField(field: CardField, options: RenderFieldOptions = {}):
       field.direction === 'ltr' ? speechButtons(field.html(), field.tts(), options) : '';
     // Intentionally raw, user-authored HTML - inserted as-is, exactly as Anki will show it.
     return `<div class="pd-rich-text${rtlClass}" dir="${field.direction}">${field.html()}${speech}</div>`;
+  }
+
+  if (field.kind === 'image') {
+    const src = options.imageSource?.(field.fileName) ?? field.fileName;
+    const style = imageStyle(field.width());
+    const styleAttr = style ? ` style="${style}"` : '';
+    return `<div class="pd-image"><img src="${attrUrl(src)}" alt="${esc(field.alt())}"${styleAttr} /></div>`;
   }
 
   const { entry } = field;

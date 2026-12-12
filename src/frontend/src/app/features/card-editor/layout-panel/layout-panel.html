@@ -1,11 +1,15 @@
 <!-- Sticks 1rem down, matching where the preview's content sits inside its own padding. -->
-<div class="flex flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">
+<div
+  class="flex flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto"
+  [class]="filesOver() ? dropTarget : ''"
+>
   <div class="flex flex-col gap-1">
     <span class="text-xs font-semibold tracking-wide text-(--p-text-muted-color) uppercase">
       {{ side() === 'front' ? 'Front' : 'Back' }} items
     </span>
     <span class="text-xs text-(--p-text-muted-color)">
-      Drag groups or fields to reorder, drag a field onto another group to move it there.
+      Drag groups or fields to reorder, drag a field onto another group to move it there. Drop or
+      paste a picture here to add it.
     </span>
   </div>
 
@@ -16,6 +20,17 @@
     <button pButton text size="small" type="button" (click)="store.addRichText(side(), 'rtl')">
       <svg data-p-icon="plus" class="size-3.5"></svg>Add RTL text
     </button>
+    <button pButton text size="small" type="button" (click)="imageInput.click()">
+      <svg data-p-icon="image" class="size-3.5"></svg>Add picture
+    </button>
+    <input
+      #imageInput
+      type="file"
+      accept="image/*"
+      multiple
+      hidden
+      (change)="onImagesPicked($event)"
+    />
   </div>
 
   @if (state().layout().length) {
@@ -53,7 +68,10 @@
         } @else {
           @let placed = data.placed;
           @let field = placed.field;
-          <div class="flex w-full flex-col gap-1.5" [class.py-1]="field.kind === 'richText'">
+          <div
+            class="flex w-full flex-col gap-1.5"
+            [class.py-1]="field.kind === 'richText' || field.kind === 'image'"
+          >
             <div class="flex items-center justify-between gap-2 text-sm">
               <span
                 class="inline-flex min-w-0 flex-1 items-center gap-1.5 truncate text-(--p-text-color)"
@@ -64,6 +82,10 @@
                   <span class="rounded bg-black/10 px-1 text-[10px] uppercase dark:bg-white/10">{{
                     field.direction
                   }}</span>
+                } @else if (field.kind === 'image') {
+                  @if (field.alt(); as alt) {
+                    <span class="truncate text-(--p-text-muted-color)"> — {{ alt }}</span>
+                  }
                 } @else if (fieldText(field); as value) {
                   <span class="truncate text-(--p-text-muted-color)"> — {{ value }}</span>
                 }
@@ -137,6 +159,90 @@
                   (input)="editRichText(field, $event)"
                   (keydown)="onRichTextKeydown(field, $event)"
                 ></textarea>
+              </div>
+            } @else if (field.kind === 'image') {
+              @let width = field.width();
+              <div class="flex gap-3">
+                @let src = store.images.url(field.fileName);
+                @if (src) {
+                  <!-- Not draggable="false": Firefox then starts no drag here at all, and the
+                       thumbnail is where a picture's row is most naturally grabbed. -->
+                  <img
+                    [src]="src"
+                    [alt]="field.alt()"
+                    class="h-16 w-16 shrink-0 rounded border border-surface-200 object-contain dark:border-surface-700"
+                  />
+                } @else {
+                  <div
+                    class="flex h-16 w-16 shrink-0 items-center justify-center rounded border border-dashed border-surface-300 text-(--p-text-muted-color) dark:border-surface-600"
+                    title="Loading the picture from Anki…"
+                  >
+                    <svg data-p-icon="image" class="size-5"></svg>
+                  </div>
+                }
+                <!-- Same draggable/keydown guards as the text block above: a range slider or text
+                     input inside p-tree's draggable row would otherwise drag the row in Firefox. -->
+                <div
+                  class="flex min-w-0 flex-1 flex-col gap-1.5 text-xs"
+                  draggable="false"
+                  (keydown)="$event.stopPropagation()"
+                  (mousedown)="setRowDraggable($event, false)"
+                  (focusin)="setRowDraggable($event, false)"
+                  (focusout)="setRowDraggable($event, true)"
+                >
+                  <div class="flex flex-wrap items-center gap-1 text-(--p-text-muted-color)">
+                    <span>Width:</span>
+                    @for (option of widthModes; track option.mode) {
+                      @let on = width.mode === option.mode;
+                      <button
+                        type="button"
+                        class="rounded-full px-2 py-0.5 ring-1 transition-colors"
+                        [class]="on ? ttsOn : ttsOff"
+                        [attr.aria-pressed]="on"
+                        [title]="option.title"
+                        (click)="setWidthMode(field, option.mode)"
+                      >
+                        {{ option.label }}
+                      </button>
+                    }
+                  </div>
+                  @if (width.mode === 'percent') {
+                    <div class="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min="5"
+                        max="100"
+                        step="1"
+                        class="min-w-0 flex-1 accent-(--p-primary-color)"
+                        aria-label="Width in percent"
+                        [value]="width.percent"
+                        (input)="setPercent(field, $event)"
+                      />
+                      <input
+                        pInputText
+                        pSize="small"
+                        type="number"
+                        min="5"
+                        max="100"
+                        class="w-16 text-right"
+                        aria-label="Width in percent"
+                        [value]="width.percent"
+                        (change)="setPercent(field, $event)"
+                      />
+                      <span class="text-(--p-text-muted-color)">%</span>
+                    </div>
+                  }
+                  <input
+                    pInputText
+                    pSize="small"
+                    type="text"
+                    class="w-full"
+                    placeholder="Description (alt text)"
+                    aria-label="Picture description"
+                    [value]="field.alt()"
+                    (input)="setAlt(field, $event)"
+                  />
+                </div>
               </div>
             }
           </div>

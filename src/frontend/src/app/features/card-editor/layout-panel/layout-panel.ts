@@ -1,10 +1,12 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { GripVertical } from '@primeicons/angular/grip-vertical';
+import { Image as ImageIcon } from '@primeicons/angular/image';
 import { Plus } from '@primeicons/angular/plus';
 import { Times } from '@primeicons/angular/times';
 import { VolumeUp } from '@primeicons/angular/volume-up';
 import { TreeDragDropService, type TreeNode } from 'primeng/api';
 import { ButtonDirective } from 'primeng/button';
+import { InputText } from 'primeng/inputtext';
 import { Textarea } from 'primeng/textarea';
 import { Tree } from 'primeng/tree';
 import type { TreeNodeDropEvent } from 'primeng/types/tree';
@@ -12,9 +14,12 @@ import {
   fieldText,
   sourcePath,
   type CardField,
+  type ImageField,
+  type ImageWidth,
   type LayoutGroup,
   type RichTextField,
 } from '../../../card/card-field';
+import { clampPercent } from '../../../card/card-image';
 import { voicesFor } from '../../../card/tts';
 import { extendRtlSelection } from '../../../core/browser/rtl-selection';
 import { fromTreeNodes, groupLabel, isValidDrop, toTreeNodes } from '../card-layout';
@@ -23,7 +28,17 @@ import { CardEditorStore, type CardSide } from '../card-editor.store';
 /** One side's card as a drag-and-drop list of the groups and fields it's arranged in. */
 @Component({
   selector: 'app-layout-panel',
-  imports: [Tree, ButtonDirective, Textarea, GripVertical, Plus, Times, VolumeUp],
+  imports: [
+    Tree,
+    ButtonDirective,
+    InputText,
+    Textarea,
+    GripVertical,
+    ImageIcon,
+    Plus,
+    Times,
+    VolumeUp,
+  ],
   templateUrl: './layout-panel.html',
   // p-tree's draggableNodes/droppableNodes silently do nothing without a TreeDragDropService in
   // scope - PrimeNG injects it as optional, but drag-and-drop can't work without it.
@@ -44,6 +59,7 @@ import { CardEditorStore, type CardSide } from '../card-editor.store';
   host: {
     class:
       'min-w-0 border-t border-surface-200 p-4 xl:flex-1 xl:border-t-0 xl:border-r dark:border-surface-700',
+    '(window:paste)': 'onPaste($event)',
   },
 })
 export class LayoutPanel {
@@ -65,7 +81,9 @@ export class LayoutPanel {
   }
 
   protected fieldLabel(field: CardField): string {
-    return field.kind === 'richText' ? 'Custom text' : sourcePath(field);
+    if (field.kind === 'richText') return 'Custom text';
+    if (field.kind === 'image') return 'Picture';
+    return sourcePath(field);
   }
 
   /** The voices this card's language offers - English has US and UK, others their default. */
@@ -79,6 +97,116 @@ export class LayoutPanel {
     'bg-(--p-primary-color) text-(--p-primary-contrast-color) ring-transparent';
   protected readonly ttsOff =
     'ring-black/15 hover:bg-black/5 dark:ring-white/20 dark:hover:bg-white/10';
+
+  protected readonly widthModes: { mode: ImageWidth['mode']; label: string; title: string }[] = [
+    { mode: 'original', label: 'Original', title: 'Its own size (never wider than the card)' },
+    { mode: 'full', label: 'Full width', title: 'As wide as the card' },
+    { mode: 'percent', label: '%', title: 'A percentage of the card’s width' },
+  ];
+
+  /** Pictures are being dragged over the panel from outside the page. */
+  protected readonly filesOver = signal(false);
+  protected readonly dropTarget =
+    'rounded outline-2 outline-offset-4 outline-dashed outline-(--p-primary-color)';
+
+  constructor() {
+    // Listened to in the capture phase, so a file dropped onto the list never reaches p-tree's own
+    // drag-and-drop handlers (they only expect its rows). Anything that isn't files goes on to them.
+    const host: HTMLElement = inject(ElementRef).nativeElement;
+    let depth = 0;
+    const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
+    host.addEventListener(
+      'dragenter',
+      (event) => {
+        if (!hasFiles(event)) return;
+        depth++;
+        this.filesOver.set(true);
+      },
+      true,
+    );
+    host.addEventListener(
+      'dragleave',
+      (event) => {
+        if (!hasFiles(event)) return;
+        depth = Math.max(0, depth - 1);
+        if (!depth) this.filesOver.set(false);
+      },
+      true,
+    );
+    host.addEventListener(
+      'dragover',
+      (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer!.dropEffect = 'copy';
+      },
+      true,
+    );
+    host.addEventListener(
+      'drop',
+      (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        depth = 0;
+        this.filesOver.set(false);
+        this.addImages(event.dataTransfer!.files);
+      },
+      true,
+    );
+  }
+
+  protected onImagesPicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.addImages(input.files);
+    // So picking the same file again still fires a change.
+    input.value = '';
+  }
+
+  /**
+   * A picture pasted anywhere on the page (a screenshot, an image copied in the browser) goes onto
+   * the side being edited. Not while typing in a field: a paste there is that field's.
+   */
+  protected onPaste(event: ClipboardEvent): void {
+    if (this.store.activeSide() !== this.side() || isEditable(event.target)) {
+      return;
+    }
+    const files = [...(event.clipboardData?.files ?? [])].filter((file) =>
+      file.type.startsWith('image/'),
+    );
+    if (files.length) {
+      event.preventDefault();
+      void this.store.addImages(this.side(), files);
+    }
+  }
+
+  // Anything that isn't a picture is reported by addImages, not silently skipped.
+  private addImages(files: FileList | null): void {
+    if (files?.length) {
+      void this.store.addImages(this.side(), [...files]);
+    }
+  }
+
+  protected setWidthMode(field: ImageField, mode: ImageWidth['mode']): void {
+    field.width.update((width) => {
+      if (mode !== 'percent') return { mode };
+      // Picking % again keeps the current percentage.
+      return width.mode === 'percent' ? width : { mode, percent: 50 };
+    });
+  }
+
+  protected setPercent(field: ImageField, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const percent = clampPercent(input.valueAsNumber);
+    field.width.set({ mode: 'percent', percent });
+    // A typed 300 (or nothing) is shown as what it became, even when that didn't change the value.
+    input.value = String(percent);
+  }
+
+  protected setAlt(field: ImageField, event: Event): void {
+    field.alt.set((event.target as HTMLInputElement).value);
+  }
 
   // With [validateDrop], p-tree only rearranges its nodes once `accept()` is called - so vet the
   // drop against the layout's rules first, let p-tree apply it (it alone knows whether a "between"
@@ -140,4 +268,11 @@ export class LayoutPanel {
   protected editRichText(field: RichTextField, event: Event): void {
     field.html.set((event.target as HTMLTextAreaElement).value);
   }
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+  );
 }
