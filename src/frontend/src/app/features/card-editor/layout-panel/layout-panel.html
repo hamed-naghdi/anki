@@ -101,7 +101,13 @@
               Stopping keydown is a separate fix: p-tree's row handler treats Space/Enter/arrows/Tab
               as tree navigation and prevents their default, even when they come from in here.
             -->
-              <div draggable="false" (keydown)="$event.stopPropagation()">
+              <div
+                draggable="false"
+                (keydown)="$event.stopPropagation()"
+                (mousedown)="setRowDraggable($event, false)"
+                (focusin)="setRowDraggable($event, false)"
+                (focusout)="setRowDraggable($event, true)"
+              >
                 @if (field.direction === 'ltr' && voices().length) {
                   <!-- Text-to-speech: each voice switched on adds a play button after the text. -->
                   <div class="mb-1 flex items-center gap-1 text-xs text-(--p-text-muted-color)">
@@ -129,6 +135,7 @@
                   [dir]="field.direction"
                   [value]="field.html()"
                   (input)="editRichText(field, $event)"
+                  (keydown)="onRichTextKeydown(field, $event)"
                 ></textarea>
               </div>
             }

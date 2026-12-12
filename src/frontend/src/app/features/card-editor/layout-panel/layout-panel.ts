@@ -16,6 +16,7 @@ import {
   type RichTextField,
 } from '../../../card/card-field';
 import { voicesFor } from '../../../card/tts';
+import { extendRtlSelection } from '../../../core/browser/rtl-selection';
 import { fromTreeNodes, groupLabel, isValidDrop, toTreeNodes } from '../card-layout';
 import { CardEditorStore, type CardSide } from '../card-editor.store';
 
@@ -114,6 +115,26 @@ export class LayoutPanel {
       const order = this.voices().map((voice) => voice.locale);
       return next.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     });
+  }
+
+  /**
+   * Shift+Left/Right in an RTL textarea - see extendRtlSelection. Returns nothing on purpose: an
+   * Angular event handler that returns false has its event's default prevented, which would block
+   * every other key from typing or moving the caret.
+   */
+  protected onRichTextKeydown(field: RichTextField, event: KeyboardEvent): void {
+    if (field.direction === 'rtl') extendRtlSelection(event);
+  }
+
+  /**
+   * Firefox won't let a click move the caret or clear a selection in a textarea inside a
+   * draggable="true" element, and the draggable="false" on our own wrapper doesn't override p-tree's
+   * draggable row for it. So the row stops being draggable while its textarea is in use, and is
+   * draggable again once focus leaves.
+   */
+  protected setRowDraggable(event: Event, draggable: boolean): void {
+    const row = (event.currentTarget as HTMLElement).closest('.p-tree-node-content');
+    row?.setAttribute('draggable', String(draggable));
   }
 
   protected editRichText(field: RichTextField, event: Event): void {
